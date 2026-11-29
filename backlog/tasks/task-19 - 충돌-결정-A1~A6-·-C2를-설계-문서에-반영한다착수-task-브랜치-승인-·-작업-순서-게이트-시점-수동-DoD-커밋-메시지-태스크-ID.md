@@ -5,8 +5,8 @@ title: >-
   메시지 태스크 ID)
 status: In Progress
 assignee: []
-created_date: '2026-10-29 02:30'
-updated_date: '2026-10-29 11:06'
+created_date: 2026-10-29 02:30
+updated_date: '2026-11-29T09:01:00Z'
 labels:
   - design
 dependencies: []
@@ -101,4 +101,12 @@ DoD 증거:
 squash 대응 커밋(2026-10-29, push 없음): 8eb8788 3.03 · c5ffb96 2.02 · 1d30cba 2.01 · 38314d9 3.04 · 9c7aec8 3.05 · 4f34c06 부록 용어집 · bb4548d decision-3.
 - AC #10: 전체 서술은 3.03 §1 주의점 한 곳(병합 뒤 task/<ID> 브랜치 삭제 규칙 — GitHub 'Automatically delete head branches' + git fetch --prune · 로컬 브랜치 삭제, 판정은 git cherry 유지, 이 규칙을 지키면 병합 방식 무관, 한계: squash 병합하고 지우지 않은 브랜치는 착수로 보여 배정이 막힘). 한 줄 참조: 3.03 §4 주의점, 2.02 착수 정의, 2.01 사람 행, 3.04 착수 판정, 3.05 ADR-014 근거('병합되면 저절로 풀린다' → '병합 뒤 브랜치를 지우면 풀린다') · 한계, 용어집 착수, decision-3 Consequences(decision-14 병합 방식 제약 해소에 단서 + squash 한계 항목).
 - 검사: grep squash · merge commit · 병합 방식 · 병합되면 · 저절로 풀 — design · decision에 남은 병합 방식 서술은 decision-3 Consequences(단서 붙음)뿐.
+
+- 증거: TASK-19 정리 2026-11-29 — task/task-19 브랜치는 2026-11 재초기화로 사라졌고 카드만 In Progress 로 남았다(첫 커밋 6d2dbbc). 현재 design/ 에 반영 확인(grep -rl 파일 수): RAIL-025 7, RAIL-022 6, RAIL-023 5, ADR-022 6, ADR-023 6, ORC-021 7, 작업 순서 파일 7, humanSigners 6. 남은 In Progress 카드가 main 커밋을 막아(pre_commit_check) Done 으로 정리.
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+충돌 결정 A1~A6 · C2 를 설계 문서(1.02~4.03, 부록 용어집)에 반영한 작업. 반영 커밋은 재초기화 전 task/task-19 브랜치에 있었고, 내용은 재초기화 첫 커밋으로 main 에 들어왔다. 2026-11-29 현재 design/ 에서 RAIL-022·023·025, ADR-022·023, ORC-021, 작업 순서 파일, humanSigners 반영을 확인하고 Done 으로 정리했다.
+<!-- SECTION:FINAL_SUMMARY:END -->
