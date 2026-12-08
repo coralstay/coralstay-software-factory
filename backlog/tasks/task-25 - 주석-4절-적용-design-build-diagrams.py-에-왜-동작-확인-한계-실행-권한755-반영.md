@@ -1,7 +1,7 @@
 ---
 id: TASK-25
 title: '주석 4절 적용: design/build-diagrams.py 에 [왜] [동작] [확인] [한계], 실행 권한(755) 반영'
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-04T06:38:00Z'
 updated_date: '2026-12-08T09:18:00Z'
