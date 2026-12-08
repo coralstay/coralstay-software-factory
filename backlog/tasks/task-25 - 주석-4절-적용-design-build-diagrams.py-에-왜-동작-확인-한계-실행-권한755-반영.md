@@ -4,7 +4,7 @@ title: '주석 4절 적용: design/build-diagrams.py 에 [왜] [동작] [확인]
 status: In Progress
 assignee: []
 created_date: '2026-12-04T06:38:00Z'
-updated_date: '2026-12-08T09:15:00Z'
+updated_date: '2026-12-08T09:18:00Z'
 labels:
   - docs
   - format
@@ -29,13 +29,13 @@ dependencies: []
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 design/build-diagrams.py 가 헤더 바로 아래 4절을 갖고 실행 권한이 755 로 커밋되며 'source-header lint --strict' 가 exit 0 이다(B1)
-- [ ] #2 주석 · 권한만 바뀌었다: ast.dump 동일, 임시 복제본에서 빌드한 SVG 가 저장소의 SVG 와 같다(B2)
+- [x] #1 design/build-diagrams.py 가 헤더 바로 아래 4절을 갖고 실행 권한이 755 로 커밋되며 'source-header lint --strict' 가 exit 0 이다(B1)
+- [x] #2 주석 · 권한만 바뀌었다: ast.dump 동일, 임시 복제본에서 빌드한 SVG 가 저장소의 SVG 와 같다(B2)
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 lint --strict · ast 비교 · 빌드 결과 비교 출력을 Notes 에 첨부하고 DRAFT-1 을 보관한다
+- [x] #1 lint --strict · ast 비교 · 빌드 결과 비교 출력을 Notes 에 첨부하고 DRAFT-1 을 보관한다
 <!-- DOD:END -->
 
 ## Implementation Plan
@@ -55,3 +55,17 @@ dependencies: []
 ### Plan
 1. 4절 작성 → lint · ast · 임시 복제본 빌드 비교 → 커밋(권한 포함) → DRAFT-1 보관 → Notes → Done → PR.
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+구현(5552c20): design/build-diagrams.py 에 4절, 실행 권한 100644 → 100755(git diff --summary 'mode change').
+검증 2026-12-08: source-header lint --strict exit 0(Q001 1 → 0). ast.dump 기준 6bfa51c 대비 같음. 임시 복제본(지금 저장소 클론 + 바뀐 스크립트)에서 python3 build-diagrams.py → 'SVG 9개', git status design/diagrams 변경 0줄(생성 SVG 가 저장소와 같음).
+DRAFT-1(실행 권한)은 유저 결정으로 이 카드에 합쳐 보관한다.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+design/build-diagrams.py 에 헤더 바로 아래 [왜] [동작] [확인] [한계] 4절을 달고, 남아 있던 실행 권한 변경(755)을 함께 커밋했다(DRAFT-1 을 합침). 코드 무변경, 빌드한 SVG 9개가 저장소와 같음, lint --strict 0.
+<!-- SECTION:FINAL_SUMMARY:END -->
