@@ -9,6 +9,13 @@
 # created_date: '2026-11-06'
 # updated_date: '2026-11-06'
 # ---
+# [왜] 설계 문서의 그림을 SVG 를 직접 고치는 방식으로 두면 원본이 없어 diff · 리뷰가 안 되고, 문서의 라이트 · 다크 테마를 따라가지 못했다. 그래서 DOT 우선(DOT 으로 못 그리는
+#   것만 mermaid) 원본에서 테마 대응 SVG 를 만드는 빌드를 두었다(TASK-23).
+# [동작] 입력: design/diagrams/*.dot · *.mmd → 처리: dot(또는 mermaid-cli)로 렌더 → 센티넬 hex 색을 CSS 변수(var(--diagram-*))로
+#   치환하고 라이트 기본 · 다크 @media <style> 을 SVG 안에 넣음, mermaid-cli 가 실패하면 기존 SVG 를 토큰화해 씀 → 출력: 같은 이름의 .svg 와 바이트 수 로그
+# [확인] 자동 테스트는 없다. 2026-11-29 건강 점검과 2026-12-08 TASK-25 에서 임시 복제본으로 빌드해 SVG 9개가 저장소의 SVG 와 같게 다시 만들어짐을 확인했다.
+# [한계] Graphviz dot 이 PATH 에 있어야 한다. 생성물(SVG)을 직접 고치면 다음 빌드에서 덮인다. agile-hooks · agent-orchestrator 의 비슷한 스크립트와
+#   같은 내용은 아니다(경로 계산 등이 다름).
 """design/diagrams/*.dot (·.mmd) → design/diagrams/<이름>.svg 독립 SVG 렌더.
 
 표기 원칙 — DOT 우선:
