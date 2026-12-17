@@ -35,6 +35,8 @@ from typing import TextIO
 
 CLI_VERSION = "1.0.0"
 MAX_PIPE_STDIN_BYTES = 2 * 1024 * 1024
+_STDIN_BYTE_CHUNK = 65536
+_STDIN_CHAR_CHUNK = 16384
 ROOT = pathlib.Path(__file__).resolve().parent
 DIA = ROOT / "diagrams"
 BUILD_MARK = 'data-generated-by="design/build-diagrams.py"'  # ---- 1
@@ -188,11 +190,49 @@ def _parse_single_pipe_line(line: str) -> str | None:
     return None
 
 
+def _validate_pipe_text(chunk: str) -> None:
+    if "\x00" in chunk:
+        raise ValueError("--from-stdin / --files-from 표준입력에 허용되지 않은 NUL 바이트가 포함되어 있습니다")
+    if any(0xD800 <= ord(character) <= 0xDFFF for character in chunk):
+        raise ValueError("--from-stdin / --files-from 표준입력에 단독 서로게이트가 포함되어 있습니다")
+
+
+def _read_bounded_stdin_text(stdin_stream: TextIO) -> str:
+    raw_buffer = getattr(stdin_stream, "buffer", None)
+    if raw_buffer is not None:
+        byte_chunks: list[bytes] = []
+        total_bytes = 0
+        while True:
+            chunk_bytes = raw_buffer.read(_STDIN_BYTE_CHUNK)
+            if not chunk_bytes:
+                break
+            total_bytes += len(chunk_bytes)
+            if total_bytes > MAX_PIPE_STDIN_BYTES:
+                raise ValueError("--from-stdin / --files-from 표준입력이 2 MiB 제한을 초과했습니다")
+            byte_chunks.append(chunk_bytes)
+        try:
+            decoded_text = b"".join(byte_chunks).decode("utf-8")
+        except UnicodeDecodeError as decode_error:
+            raise ValueError(f"--from-stdin / --files-from 표준입력 UTF-8 디코딩 실패: {decode_error.reason}") from decode_error
+        _validate_pipe_text(decoded_text)
+        return decoded_text
+    text_chunks: list[str] = []
+    total_bytes = 0
+    while True:
+        chunk_text = stdin_stream.read(_STDIN_CHAR_CHUNK)
+        if not chunk_text:
+            break
+        _validate_pipe_text(chunk_text)
+        total_bytes += len(chunk_text.encode("utf-8"))
+        if total_bytes > MAX_PIPE_STDIN_BYTES:
+            raise ValueError("--from-stdin / --files-from 표준입력이 2 MiB 제한을 초과했습니다")
+        text_chunks.append(chunk_text)
+    return "".join(text_chunks)
+
+
 def read_pipe_sources(stdin_stream: TextIO) -> list[pathlib.Path]:
     """표준입력 파이프에서 .dot/.mmd 대상 경로를 유계(2 MiB) 읽기한다."""
-    raw_text = stdin_stream.read(MAX_PIPE_STDIN_BYTES + 1)
-    if len(raw_text.encode("utf-8", errors="surrogatepass")) > MAX_PIPE_STDIN_BYTES:
-        raise ValueError("--files-from 표준입력이 2 MiB 제한을 초과했습니다")
+    raw_text = _read_bounded_stdin_text(stdin_stream)
     stripped = raw_text.strip()
     if not stripped:
         return []
@@ -203,14 +243,14 @@ def read_pipe_sources(stdin_stream: TextIO) -> list[pathlib.Path]:
             parsed = None
         extracted = _parse_pipe_json_paths(parsed)
         if extracted is not None:
-            return [pathlib.Path(entry) for entry in dict.fromkeys(extracted)]
+            return [pathlib.Path(entry) for entry in sorted(dict.fromkeys(extracted))]
     collected = [
         candidate
         for raw_line in raw_text.splitlines()
         for candidate in (_parse_single_pipe_line(raw_line.strip()),)
         if candidate is not None
     ]
-    return [pathlib.Path(entry) for entry in dict.fromkeys(collected)]
+    return [pathlib.Path(entry) for entry in sorted(dict.fromkeys(collected))]
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -247,7 +287,20 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _validate_explicit_sources(explicit_sources: list[pathlib.Path]) -> list[pathlib.Path]:
+    filtered = sorted(
+        {path for path in explicit_sources if path.suffix in (".dot", ".mmd")},
+        key=str,
+    )
+    for source_path in filtered:
+        if not source_path.is_file():
+            raise RuntimeError(f"소스 파일을 찾을 수 없습니다: {source_path}")
+    return filtered
+
+
 def _resolve_sources(args: argparse.Namespace) -> tuple[list[pathlib.Path], bool]:
+    for raw_source in args.sources:
+        _validate_pipe_text(raw_source)
     explicit_mode = bool(args.sources) or bool(args.from_stdin) or args.files_from is not None
     explicit_sources = [pathlib.Path(item) for item in args.sources]
     if args.from_stdin:
@@ -257,8 +310,10 @@ def _resolve_sources(args: argparse.Namespace) -> tuple[list[pathlib.Path], bool
             raise ValueError("--files-from 옵션은 표준입력('-')만 지원합니다")
         explicit_sources.extend(read_pipe_sources(sys.stdin))
     if explicit_mode:
-        return [path for path in explicit_sources if path.suffix in (".dot", ".mmd")], True
+        return _validate_explicit_sources(explicit_sources), True
     diagrams_dir = args.diagrams_dir
+    if not diagrams_dir.is_dir():
+        raise RuntimeError(f"다이어그램 디렉터리를 찾을 수 없습니다: {diagrams_dir}")
     return sorted(diagrams_dir.glob("*.dot")) + sorted(diagrams_dir.glob("*.mmd")), False
 
 
@@ -328,8 +383,40 @@ def _silence_broken_pipe_stdout() -> None:
         pass
 
 
+def _emit_error(output_format: str, code: str, message: str) -> None:
+    print(f"error: {message}", file=sys.stderr)
+    error_object = {
+        "code": code,
+        "message": message,
+        "target": None,
+        "fix": "대상 .dot/.mmd 경로와 --dir 옵션을 확인한 뒤 `build-diagrams --help`를 참고하세요.",
+    }
+    if output_format == "json":
+        payload = {
+            "schema_version": 1,
+            "tool": "build-diagrams",
+            "command": "build",
+            "verdict": "FAIL",
+            "summary": {"total": 0, "error": message},
+            "items": [],
+            "error": error_object,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        sys.stdout.flush()
+    elif output_format == "ndjson":
+        record = {
+            "schema_version": 1,
+            "tool": "build-diagrams",
+            "command": "build",
+            "verdict": "FAIL",
+            "error": error_object,
+        }
+        print(json.dumps(record, ensure_ascii=False), flush=True)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI 진입점 (0 성공, 1 런타임/소스 없음, 2 사용법 오류, 141 SIGPIPE)."""
+    output_format = "text"
     try:
         args = build_parser().parse_args(argv)
         output_format = "json" if args.json_output else args.output_format
@@ -355,10 +442,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         _silence_broken_pipe_stdout()
         return 141
     except ValueError as usage_error:
-        print(f"error: {usage_error}", file=sys.stderr)
+        _emit_error(output_format, "USAGE_ERROR", str(usage_error))
         return 2
     except (OSError, RuntimeError, json.JSONDecodeError) as runtime_error:
-        print(f"error: {runtime_error}", file=sys.stderr)
+        _emit_error(output_format, "RUNTIME_ERROR", str(runtime_error))
         return 1
 
 
