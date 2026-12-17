@@ -287,7 +287,14 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _validate_explicit_sources(explicit_sources: list[pathlib.Path]) -> list[pathlib.Path]:
+def _validate_explicit_sources(
+    explicit_sources: list[pathlib.Path],
+    *,
+    positional_sources: Sequence[pathlib.Path] = (),
+) -> list[pathlib.Path]:
+    for source_path in positional_sources:
+        if not source_path.is_file():
+            raise RuntimeError(f"소스 파일을 찾을 수 없습니다: {source_path}")
     filtered = sorted(
         {path for path in explicit_sources if path.suffix in (".dot", ".mmd")},
         key=str,
@@ -302,7 +309,8 @@ def _resolve_sources(args: argparse.Namespace) -> tuple[list[pathlib.Path], bool
     for raw_source in args.sources:
         _validate_pipe_text(raw_source)
     explicit_mode = bool(args.sources) or bool(args.from_stdin) or args.files_from is not None
-    explicit_sources = [pathlib.Path(item) for item in args.sources]
+    positional_sources = [pathlib.Path(item) for item in args.sources]
+    explicit_sources = list(positional_sources)
     if args.from_stdin:
         explicit_sources.extend(read_pipe_sources(sys.stdin))
     if args.files_from is not None:
@@ -310,7 +318,7 @@ def _resolve_sources(args: argparse.Namespace) -> tuple[list[pathlib.Path], bool
             raise ValueError("--files-from 옵션은 표준입력('-')만 지원합니다")
         explicit_sources.extend(read_pipe_sources(sys.stdin))
     if explicit_mode:
-        return _validate_explicit_sources(explicit_sources), True
+        return _validate_explicit_sources(explicit_sources, positional_sources=positional_sources), True
     diagrams_dir = args.diagrams_dir
     if not diagrams_dir.is_dir():
         raise RuntimeError(f"다이어그램 디렉터리를 찾을 수 없습니다: {diagrams_dir}")
