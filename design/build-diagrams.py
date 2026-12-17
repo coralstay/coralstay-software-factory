@@ -219,21 +219,39 @@ def build_parser() -> argparse.ArgumentParser:
     parser_kwargs: dict[str, object] = {"color": False} if sys.version_info >= (3, 14) else {}
     parser = argparse.ArgumentParser(
         prog="build-diagrams",
-        description="design/diagrams 안의 *.dot 및 *.mmd 원본을 라이트/다크 테마 대응 SVG로 렌더링합니다.",
+        description=(
+            "build-diagrams — design/diagrams/*.dot 및 *.mmd 원본을 라이트·다크 테마 대응 SVG로 렌더링합니다.\n\n"
+            "Examples:\n"
+            "  build-diagrams --dry-run --json\n"
+            "  build-diagrams --dry-run --format ndjson | build-diagrams --from-stdin --dry-run --json"
+        ),
+        epilog=(
+            "Exit Codes:\n"
+            "  0    정상 완료 또는 계획 산출 성공\n"
+            "  1    렌더러 실패 또는 소스 파일 없음\n"
+            "  2    알 수 없는 옵션 또는 입력 오류\n"
+            "  141  하류 파이프 조기 종료(SIGPIPE)\n\n"
+            "Environment:\n"
+            "  NO_COLOR   비어 있지 않은 값 설정 시 ANSI 제어문자 출력 금지"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
         **parser_kwargs,
     )
     parser.add_argument("sources", nargs="*", help="렌더할 .dot/.mmd 파일 경로(생략 시 --dir 전체 스캔)")
     parser.add_argument("--dir", dest="diagrams_dir", type=pathlib.Path, default=DIA, help="다이어그램 디렉터리")
-    parser.add_argument("--files-from", dest="files_from", default=None, help="표준입력('-') 파이프에서 경로 읽기")
+    parser.add_argument("--from-stdin", action="store_true", help="표준입력 파이프(줄·JSON·NDJSON)에서 경로 수신")
+    parser.add_argument("--files-from", dest="files_from", default=None, help="하위 호환 별칭: 표준입력('-') 파이프에서 경로 읽기")
     parser.add_argument("--dry-run", action="store_true", help="외부 렌더러 실행 및 파일 쓰기 없이 계획만 출력")
-    parser.add_argument("--format", choices=("text", "json", "ndjson"), default="text", dest="output_format")
-    parser.add_argument("--json", dest="json_output", action="store_true", help="RFC 8259 JSON 파이프 봉투 출력")
+    parser.add_argument("--format", choices=("text", "json", "ndjson"), default="text", dest="output_format", help="출력 형식 (text | json | ndjson)")
+    parser.add_argument("--json", dest="json_output", action="store_true", help="RFC 8259 JSON 파이프 봉투 출력(--format json 단축)")
     parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {CLI_VERSION}")
     return parser
 
 
 def _resolve_sources(args: argparse.Namespace) -> list[pathlib.Path]:
     explicit_sources = [pathlib.Path(item) for item in args.sources]
+    if args.from_stdin:
+        explicit_sources.extend(read_pipe_sources(sys.stdin))
     if args.files_from is not None:
         if args.files_from != "-":
             raise ValueError("--files-from 옵션은 표준입력('-')만 지원합니다")
