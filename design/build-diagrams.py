@@ -247,7 +247,8 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _resolve_sources(args: argparse.Namespace) -> list[pathlib.Path]:
+def _resolve_sources(args: argparse.Namespace) -> tuple[list[pathlib.Path], bool]:
+    explicit_mode = bool(args.sources) or bool(args.from_stdin) or args.files_from is not None
     explicit_sources = [pathlib.Path(item) for item in args.sources]
     if args.from_stdin:
         explicit_sources.extend(read_pipe_sources(sys.stdin))
@@ -255,10 +256,10 @@ def _resolve_sources(args: argparse.Namespace) -> list[pathlib.Path]:
         if args.files_from != "-":
             raise ValueError("--files-from 옵션은 표준입력('-')만 지원합니다")
         explicit_sources.extend(read_pipe_sources(sys.stdin))
-    if explicit_sources:
-        return [path for path in explicit_sources if path.suffix in (".dot", ".mmd")]
+    if explicit_mode:
+        return [path for path in explicit_sources if path.suffix in (".dot", ".mmd")], True
     diagrams_dir = args.diagrams_dir
-    return sorted(diagrams_dir.glob("*.dot")) + sorted(diagrams_dir.glob("*.mmd"))
+    return sorted(diagrams_dir.glob("*.dot")) + sorted(diagrams_dir.glob("*.mmd")), False
 
 
 def _render_single_source(
@@ -333,8 +334,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         args = build_parser().parse_args(argv)
         output_format = "json" if args.json_output else args.output_format
         log_stream = sys.stderr if output_format in ("json", "ndjson") else sys.stdout
-        sources = _resolve_sources(args)
-        if not sources:
+        sources, explicit_mode = _resolve_sources(args)
+        if not sources and not explicit_mode:
             raise RuntimeError(f"소스 없음: {args.diagrams_dir}")
         items = [
             _render_single_source(source, args.diagrams_dir, dry_run=args.dry_run, log_stream=log_stream)
