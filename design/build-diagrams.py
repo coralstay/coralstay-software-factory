@@ -27,7 +27,6 @@ import json
 import os
 import pathlib
 import re
-import signal
 import subprocess
 import sys
 import tempfile
@@ -300,7 +299,7 @@ def _emit_results(items: list[dict[str, object]], diagrams_dir: pathlib.Path, dr
     if output_format == "ndjson":
         for item in items:
             record = {"schema_version": 1, "tool": "build-diagrams", "command": "build", "verdict": "PASS", **item}
-            print(json.dumps(record, ensure_ascii=False))
+            print(json.dumps(record, ensure_ascii=False), flush=True)
         return
     if output_format == "json":
         payload = {
@@ -317,14 +316,23 @@ def _emit_results(items: list[dict[str, object]], diagrams_dir: pathlib.Path, dr
     print(f"{verb} — SVG {len(items)}개 → {diagrams_dir}")
 
 
+def _silence_broken_pipe_stdout() -> None:
+    try:
+        devnull_fd = os.open(os.devnull, os.O_WRONLY)
+        try:
+            os.dup2(devnull_fd, sys.stdout.fileno())
+        finally:
+            os.close(devnull_fd)
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI 진입점 (0 성공, 1 런타임/소스 없음, 2 사용법 오류, 141 SIGPIPE)."""
-    if hasattr(signal, "SIGPIPE"):
-        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
-    args = build_parser().parse_args(argv)
-    output_format = "json" if args.json_output else args.output_format
-    log_stream = sys.stderr if output_format in ("json", "ndjson") else sys.stdout
     try:
+        args = build_parser().parse_args(argv)
+        output_format = "json" if args.json_output else args.output_format
+        log_stream = sys.stderr if output_format in ("json", "ndjson") else sys.stdout
         sources = _resolve_sources(args)
         if not sources:
             raise RuntimeError(f"소스 없음: {args.diagrams_dir}")
@@ -333,8 +341,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             for source in sources
         ]
         _emit_results(items, args.diagrams_dir, args.dry_run, output_format)
+        sys.stdout.flush()
         return 0
+    except SystemExit as exit_signal:
+        try:
+            sys.stdout.flush()
+        except BrokenPipeError:
+            _silence_broken_pipe_stdout()
+            return 141
+        return exit_signal.code if isinstance(exit_signal.code, int) else 2
     except BrokenPipeError:
+        _silence_broken_pipe_stdout()
         return 141
     except ValueError as usage_error:
         print(f"error: {usage_error}", file=sys.stderr)
