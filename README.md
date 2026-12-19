@@ -11,6 +11,28 @@ Sigkill Foundry — Claude Code 세션을 찍어내고 `kill -9`로 끊어내는
 - [design/README.md](./design/README.md) — Sigkill Foundry 설계 문서(SDD) 목차. 제안서 · 요구사항 명세서 ·
   아키텍처 설계서 · 구현 계획서 · 구현 결과 보고서의 다섯 문서로 이어진다.
 
+## 시스템 아키텍처
+
+```mermaid
+flowchart LR
+    Backlog["backlog.md<br/>마일스톤 · 태스크 · 수용 기준"] --> Orch["agent-orchestrator (Java 25)<br/>독립 프로세스 스폰 · kill -9 회수"]
+    Orch --> Impl["Implementer 세션"]
+    Orch --> Rev["Reviewer 세션 (컨텍스트 격리)"]
+    Orch --> Ver["Verifier · Logger 세션"]
+    Impl --> Hooks["claude-code-agile-hooks<br/>규율 · 테스트 게이트"]
+    Hooks --> Commit["coding-agent-git-commit-tool<br/>커밋 포맷 · 추적 메타 기록"]
+```
+
+## 저장소 구조
+
+```text
+coralstay-software-factory/
+├── design/                  # 제안서 · 요구사항 명세서 · 아키텍처 설계서 · 구현 계획서 · 결과 보고서
+├── backlog/                 # 마일스톤·태스크 계층 정의
+├── components/              # 하위 구현 저장소 마운트 (agent-orchestrator · agile-hooks · git-commit-tool)
+└── docs/docsync/            # docsync 사실 원장 및 증거 매니페스트
+```
+
 ## 컴포넌트 저장소
 
 | 컴포넌트 | 역할 | 저장소 |
